@@ -33,12 +33,22 @@ def download(url, workdir):
     return p
 
 
+def load_audio(path):
+    """Decode audio with FFmpeg to 16 kHz mono float32 (avoids version issues in Whisper's own decoder)."""
+    import numpy as np
+    r = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-vn", "-ac", "1",
+                        "-ar", "16000", "-f", "f32le", "-"], capture_output=True)
+    if r.returncode or not r.stdout:
+        raise RuntimeError("Could not read audio from this video: " + r.stderr.decode(errors="ignore")[-300:])
+    return np.frombuffer(r.stdout, dtype=np.float32)
+
+
 def transcribe(path):
     global _whisper
     if _whisper is None:
         from faster_whisper import WhisperModel
         _whisper = WhisperModel(WHISPER_MODEL, device="auto", compute_type="auto")
-    segs, _ = _whisper.transcribe(str(path), word_timestamps=True, vad_filter=True)
+    segs, _ = _whisper.transcribe(load_audio(path), word_timestamps=True, vad_filter=True)
     segments, words = [], []
     for s in segs:
         segments.append({"s": s.start, "e": s.end, "text": s.text.strip()})
