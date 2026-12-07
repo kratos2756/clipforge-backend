@@ -18,9 +18,15 @@ def sh(cmd):
 
 def download(url, workdir):
     out = str(workdir / "source.%(ext)s")
-    sh(["yt-dlp", "--no-playlist", "--match-filter", "duration<=7200",
-        "-f", "bv*[height<=1080]+ba/b[height<=1080]", "--merge-output-format", "mp4",
-        "-o", out, url])
+    try:
+        sh(["yt-dlp", "--no-playlist", "--match-filter", "duration<=7200",
+            "-f", "bv*[height<=1080]+ba/b[height<=1080]", "--merge-output-format", "mp4",
+            "-o", out, url])
+    except RuntimeError as e:
+        if "confirm" in str(e) and "bot" in str(e):
+            raise RuntimeError("YouTube blocked the download from our server. "
+                               "Please upload the video file instead.")
+        raise
     p = workdir / "source.mp4"
     if not p.exists():
         raise RuntimeError("Download produced no file. The video may be private or longer than 2 hours.")
@@ -159,10 +165,13 @@ def render(src, start, end, ass, out):
         "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", str(out)])
 
 
-def process(url, workdir, n=4, on_step=lambda s: None):
+def process(url, workdir, n=4, on_step=lambda s: None, local_file=None):
     workdir.mkdir(parents=True, exist_ok=True)
-    on_step("Downloading video")
-    src = download(url, workdir)
+    if local_file:
+        src = Path(local_file)
+    else:
+        on_step("Downloading video")
+        src = download(url, workdir)
     on_step("Transcribing audio")
     segments, words = transcribe(src)
     if not segments:
